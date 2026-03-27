@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>股票自定义网格回测</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="hero">
+        <div>
+          <p class="eyebrow">A 股 / 场内基金 / 债券</p>
+          <h1>自定义网格回测</h1>
+          <p class="hero-subtitle">
+            输入证券代码，设置你的网格条件，使用真实历史日线数据跑出策略结果与历史记录。
+          </p>
+        </div>
+        <div style="display:flex;gap:10px;align-items:flex-start;">
+          <a href="/" class="ghost-button" style="text-decoration:none;display:inline-flex;align-items:center;gap:6px;">📈 K线分析</a>
+          <button class="ghost-button" id="historyQuickButton">历史记录</button>
+        </div>
+      </header>
+
+      <nav class="page-tabs">
+        <button class="page-tab active" data-page="config">参数配置</button>
+        <button class="page-tab" data-page="result">回测结果</button>
+        <button class="page-tab" data-page="history">历史记录</button>
+      </nav>
+
+      <main class="page-stack">
+        <section class="page active" id="page-config">
+          <div class="layout-grid config-grid">
+            <div class="main-column">
+              <article class="panel">
+                <div class="panel-head">
+                  <div>
+                    <h2>选择标的</h2>
+                    <p>支持 A 股股票、场内基金和债券代码输入。</p>
+                  </div>
+                </div>
+
+                <div class="segmented" id="targetTypeButtons"></div>
+
+                <div class="form-grid two-columns compact-gap">
+                  <label class="field span-2">
+                    <span>证券代码</span>
+                    <div class="inline-field">
+                      <input id="securityCodeInput" type="text" inputmode="numeric" maxlength="6" placeholder="例如 600519 / 159915 / 113563" />
+                      <button id="loadSecurityButton" class="secondary-button" type="button">查询行情</button>
+                    </div>
+                  </label>
+                  <div class="field span-2">
+                    <span>快捷示例</span>
+                    <div class="preset-chips" id="presetChips"></div>
+                  </div>
+                </div>
+
+                <div id="securityCard" class="security-card empty">
+                  <div>
+                    <p class="security-card__title">尚未读取标的行情</p>
+                    <p class="security-card__subtitle">输入代码后点击"查询行情"，会自动识别沪深市场并填充基准价。</p>
+                  </div>
+                  <div class="price-pill">等待查询</div>
+                </div>
+              </article>
+
+              <article class="panel">
+                <div class="panel-head">
+                  <div>
+                    <h2>设置条件</h2>
+                    <p>保持截图里的核心参数，并补充交易成本模型。</p>
+                  </div>
+                </div>
+
+                <div class="form-grid two-columns">
+                  <label class="field">
+                    <span>初始基准价</span>
+                    <div class="inline-field">
+                      <input id="basePriceInput" type="number" min="0" step="0.01" placeholder="需先选择标的" />
+                      <button id="useLatestPriceButton" class="tertiary-button" type="button">使用最新收盘价</button>
+                    </div>
+                  </label>
+
+                  <label class="field">
+                    <span>单笔委托数量</span>
+                    <input id="orderQtyInput" type="number" min="1" step="1" placeholder="例如 100" />
+                  </label>
+
+                  <label class="field">
+                    <span>每上涨卖出</span>
+                    <div class="stepper" data-field="upPct">
+                      <button type="button" class="stepper-btn" data-step="-0.5">−</button>
+                      <input id="upPctInput" type="number" min="0.1" step="0.1" />
+                      <span class="unit">%</span>
+                      <button type="button" class="stepper-btn" data-step="0.5">+</button>
+                    </div>
+                  </label>
+
+                  <label class="field">
+                    <span>每下跌买入</span>
+                    <div class="stepper" data-field="downPct">
+                      <button type="button" class="stepper-btn" data-step="-0.5">−</button>
+                      <input id="downPctInput" type="number" min="0.1" step="0.1" />
+                      <span class="unit">%</span>
+                      <button type="button" class="stepper-btn" data-step="0.5">+</button>
+                    </div>
+                  </label>
+                </div>
+
+                <div class="subpanel">
+                  <div class="subpanel-head">
+                    <h3>回测时间</h3>
+                    <p id="dateRangeText">--</p>
+                  </div>
+                  <div class="segmented" id="periodButtons"></div>
+                  <div class="form-grid two-columns compact-gap">
+                    <label class="field">
+                      <span>开始日期</span>
+                      <input id="startDateInput" type="date" />
+                    </label>
+                    <label class="field">
+                      <span>结束日期</span>
+                      <input id="endDateInput" type="date" />
+                    </label>
+                  </div>
+                </div>
+
+                <div class="subpanel">
+                  <div class="subpanel-head">
+                    <h3>初始持仓</h3>
+                    <p>按单笔委托数量的倍数初始化仓位，同时等值配备现金。</p>
+                  </div>
+                  <div class="segmented" id="multiplierButtons"></div>
+                </div>
+
+                <div class="subpanel">
+                  <div class="subpanel-head">
+                    <h3>交易成本模型</h3>
+                    <p>可选设置佣金、最低佣金、印花税与滑点，让结果更接近真实交易。</p>
+                  </div>
+                  <div class="form-grid two-columns compact-gap">
+                    <label class="field">
+                      <span>佣金费率（%）</span>
+                      <input id="commissionRateInput" type="number" min="0" step="0.001" />
+                    </label>
+                    <label class="field">
+                      <span>最低佣金（元/笔）</span>
+                      <input id="minCommissionInput" type="number" min="0" step="0.1" />
+                    </label>
+                    <label class="field">
+                      <span>印花税率（仅卖出，%）</span>
+                      <input id="stampDutyRateInput" type="number" min="0" step="0.001" />
+                    </label>
+                    <label class="field">
+                      <span>滑点（%）</span>
+                      <input id="slippageRateInput" type="number" min="0" step="0.001" />
+                    </label>
+                  </div>
+                </div>
+              </article>
+
+              <article class="panel">
+                <div class="panel-head">
+                  <div>
+                    <h2>时间区间参数优化</h2>
+                    <p>你只需要选择回测时间，系统会在默认参数池里自动搜索最佳网格参数点。</p>
+                  </div>
+                  <button id="runCompareButton" class="secondary-button" type="button">按当前时间一键寻优</button>
+                </div>
+                <div class="form-grid two-columns compact-gap">
+                  <label class="field span-2">
+                    <span>优化目标</span>
+                    <select id="compareMetricSelect">
+                      <option value="totalReturn">策略总收益最大</option>
+                      <option value="excessReturn">超额收益最大</option>
+                      <option value="maxDrawdown">最大回撤最小</option>
+                    </select>
+                  </label>
+                </div>
+                <p class="helper-text compare-hint">默认搜索池：上涨 0.5%~8.0%、下跌 0.5%~8.0%，步长 0.5%。</p>
+                <div id="compareResult" class="compare-result empty">尚未运行时间区间优化。</div>
+              </article>
+
+              <article class="panel emphasis-panel">
+                <div class="run-summary">
+                  <div>
+                    <p class="run-summary__label">回测执行</p>
+                    <p class="run-summary__value">不限次数</p>
+                  </div>
+                  <button id="runBacktestButton" class="primary-button" type="button">开始回测</button>
+                </div>
+                <p class="helper-text" id="feedbackMessage">默认接入东方财富历史日线，回测结果会自动存入本地历史记录。</p>
+              </article>
+
+            </div>
+
+            <aside class="side-column">
+              <article class="panel sticky-panel">
+                <div class="panel-head">
+                  <div>
+                    <h2>风险提示</h2>
+                    <p>这是网页端的策略回放，不构成任何投资建议。</p>
+                  </div>
+                </div>
+                <ul class="risk-list">
+                  <li>行情数据来自公开网页接口，适合原型验证，不建议直接用于生产级量化交易。</li>
+                  <li>回测按日线 OHLC 近似推演，日内先后顺序采用简化假设，和真实撮合会有差异。</li>
+                  <li>交易成本模型仍是简化版本（佣金/印花税/滑点），并非券商逐笔结算。</li>
+                  <li>初始持仓会同时配置等值现金，用于支持上涨卖出与下跌买入的双向网格。</li>
+                </ul>
+              </article>
+            </aside>
+          </div>
+        </section>
+
+        <section class="page" id="page-result">
+          <div id="resultEmptyState" class="empty-state">
+            <h2>还没有回测结果</h2>
+            <p>先在参数配置页输入标的和网格条件，再开始第一次回测。</p>
+          </div>
+
+          <div id="resultContent" class="result-layout hidden">
+            <article class="panel result-hero">
+              <div>
+                <p class="eyebrow" id="resultEyebrow">回测完成</p>
+                <h2 id="resultTitle">--</h2>
+                <p class="hero-subtitle" id="resultSubtitle">--</p>
+              </div>
+              <div class="action-buttons">
+                <button id="exportSummaryButton" class="ghost-button" type="button">导出汇总 CSV</button>
+                <button id="exportTradesButton" class="ghost-button" type="button">导出交易 CSV</button>
+                <button id="rerunButton" class="secondary-button" type="button">返回调整参数</button>
+              </div>
+            </article>
+
+            <div class="metric-grid" id="metricGrid"></div>
+
+            <div class="layout-grid chart-grid">
+              <article class="panel">
+                <div class="panel-head">
+                  <div>
+                    <h2>资产曲线</h2>
+                    <p>策略净值与持仓基准的走势对比。</p>
+                  </div>
+                </div>
+                <div id="equityChart" class="chart-card"></div>
+              </article>
+
+              <article class="panel">
+                <div class="panel-head">
+                  <div>
+                    <h2>价格与交易点</h2>
+                    <p>以收盘价为主线，叠加买卖信号。</p>
+                  </div>
+                </div>
+                <div id="priceChart" class="chart-card"></div>
+              </article>
+            </div>
+
+            <div class="layout-grid chart-grid">
+              <article class="panel">
+                <div class="panel-head">
+                  <div>
+                    <h2>策略解读</h2>
+                    <p>自动提炼本次回测的关键观察。</p>
+                  </div>
+                </div>
+                <div class="insight-list" id="insightList"></div>
+              </article>
+
+              <article class="panel">
+                <div class="panel-head">
+                  <div>
+                    <h2>回测假设</h2>
+                    <p>方便你判断结果能参考到什么程度。</p>
+                  </div>
+                </div>
+                <ul class="assumption-list" id="assumptionList"></ul>
+              </article>
+            </div>
+
+            <article class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>交易明细</h2>
+                  <p>按触发顺序记录每一笔买卖。</p>
+                </div>
+              </div>
+              <div id="tradeList" class="trade-list"></div>
+            </article>
+          </div>
+        </section>
+
+        <section class="page" id="page-history">
+          <article class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>历史记录</h2>
+                <p>自动保存最近 20 次回测，可直接重新打开结果。</p>
+              </div>
+              <button id="clearHistoryButton" class="ghost-button" type="button">清空记录</button>
+            </div>
+            <div id="historyList" class="history-list"></div>
+          </article>
+        </section>
+      </main>
+    </div>
+
+    <script src="./app.js"></script>
+  </body>
+</html>
